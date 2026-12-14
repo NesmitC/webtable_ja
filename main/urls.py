@@ -237,6 +237,7 @@ urlpatterns = [
          name='task12_glagolnye'),
     path('ege/zadanie-9/<slug:section>/', views.task9_section, name='task9_section'),
     path('ege/zadanie-10/', views.task10_pre_pri, name='task10_pre_pri'),
+    path('ege/zadanie-10/<slug:slug>/', views.task10_bank, name='task10_bank'),
     path('sklonenie-chislitelnyh/', views.sklonenie_chislitelnyh, name='sklonenie_chislitelnyh'),
     path('favicon.ico', RedirectView.as_view(url='/static/favicon.svg', permanent=True)),
     # Политика обработки персональных данных

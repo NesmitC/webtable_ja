@@ -32,7 +32,7 @@ from pathlib import Path
 import logging
 import threading
 from .task9_config import (SECTIONS as TASK9_SECTIONS, HUB as TASK9_HUB,
-                           CHERED_GROUP_TITLES, TASK10_PRE_PRI)
+                           CHERED_GROUP_TITLES, TASK10_PRE_PRI, TASK10_BANK)
 from .forms import CustomUserCreationForm, ProfileForm, CustomAuthenticationForm
 from .models import (
     UserExample, UserProfile, OrthogramExample, Orthogram, 
@@ -12764,9 +12764,13 @@ def _task9_seo_rate_limited(request, action: str, limit: int,
 
 
 def _seo_key_prefix(orthogram_id: str) -> str:
-    """Сессионный отчёт раздельно по тренажёрам: приставки ПРЕ-/ПРИ- не
-    смешиваются с историей корней задания 9."""
-    return 'task10_seo' if orthogram_id == '29' else 'task9_seo'
+    """Сессионный отчёт раздельно по тренажёрам: страницы Банка ЕГЭ задания 10
+    не смешиваются ни с историей корней задания 9, ни друг с другом."""
+    if orthogram_id == '29':
+        return 'task10_seo'
+    if orthogram_id in ('6', '10', '11', '28'):
+        return f'task10_seo_{orthogram_id}'
+    return 'task9_seo'
 
 
 def _task9_session_update(request, words, selected, correct_letters, results,
@@ -12868,34 +12872,67 @@ def task12_glagolnye(request):
     return _task9_section_render(request, 'glagolnye-formy')
 
 
-def task10_pre_pri(request):
-    """Страница «Правописание приставок ПРЕ- и ПРИ-»: ВСЕ слова орфограммы 29,
-    перемешанные при каждом заходе (без алфавитных группировок). Упражнение
-    рендерится на сервере, чтобы слова попадали в индекс. Проверка и
-    отчёт — тот же механизм, что у корней задания 9.
+def _task10_bank_pool(orth_id: str) -> list:
+    """Все активные слова орфограммы для страницы Банка ЕГЭ.
+
+    Битые записи пропускаются: пустая маска, буква вне алфавита орфограммы
+    или маска, не восстанавливающая исходное слово (сдвинутая позиция).
     """
-    pool = list(OrthogramExample.objects.filter(
-        orthogram_id='29', is_active=True, grades__contains='11'))
-    words = pool[:]
+    letters = set((Orthogram.objects.filter(id=orth_id)
+                   .values_list('letters', flat=True).first() or '').split(','))
+    pool = []
+    for w in OrthogramExample.objects.filter(
+            orthogram_id=orth_id, is_active=True):
+        if not w.masked_word or '*' not in w.masked_word:
+            continue
+        ltr = extract_correct_letter(w.text, w.masked_word)
+        if not ltr or ltr not in letters:
+            continue
+        if re.sub(r'\*[^*]+\*', ltr, w.masked_word, count=1) != w.text:
+            continue
+        pool.append(w)
+    return pool
+
+
+def _task10_bank_render(request, meta: dict):
+    """Страница Банка ЕГЭ: ВСЕ слова орфограммы, перемешанные при каждом
+    заходе. Упражнение рендерится на сервере, чтобы слова попадали в индекс.
+    Проверка и отчёт — тот же механизм, что у корней задания 9."""
+    orth_id = meta['orthogram_id']
+    words = _task10_bank_pool(orth_id)
     random.shuffle(words)
     masked = [w.masked_word for w in words]
     request.session['current_exercise'] = {
         'correct_letters': [extract_correct_letter(w.text, w.masked_word)
                             for w in words],
         'correct_words': masked,
-        'orthogram_id': '29',
-        'range_code': 'PREPRI',
+        'orthogram_id': orth_id,
+        'range_code': meta['range_code'],
         'seo': True,
     }
     snippet = render_to_string('exercise_snippet.html', {
         'words_text': ', '.join(masked),
-        'exercise_id': 'pre_pri_ege',
-        'exercise_title': 'Приставки ПРЕ- и ПРИ-',
+        'exercise_id': meta['exercise_id'],
+        'exercise_title': meta['exercise_title'],
         'show_next_button': False,
     })
     return render(request, 'task10/pre_pri.html', {
-        'meta': TASK10_PRE_PRI,
+        'meta': meta,
         'snippet': snippet,
         'initial_report': _task9_response_report(
-            request, True, '29', 'PREPRI') or {},
+            request, True, orth_id, meta['range_code']) or {},
     })
+
+
+def task10_pre_pri(request):
+    """Страница «Правописание приставок ПРЕ- и ПРИ-» (орфограмма 29)."""
+    return _task10_bank_render(request, TASK10_PRE_PRI)
+
+
+def task10_bank(request, slug: str):
+    """«Банк ЕГЭ» задания 10: страница со всеми словами выбранной орфограммы
+    приставок (6, 10, 11, 28). Открыта анонимно, индексируется."""
+    meta = TASK10_BANK.get(slug)
+    if meta is None:
+        raise Http404('Нет такой орфограммы')
+    return _task10_bank_render(request, meta)

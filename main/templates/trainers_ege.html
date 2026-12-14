@@ -651,6 +651,14 @@
                 <a class="planning-jump-link" href="{% url 'planning_5kl' %}">Упражнения на орф. 6, 10, 11 в планинге 5&nbsp;кл. <span aria-hidden="true">→</span></a>
                 <a class="planning-jump-link" href="{% url 'planning_6kl' %}">Упражнения на орф. 28, 29 в планинге 6&nbsp;кл. <span aria-hidden="true">→</span></a>
             </div>
+            <div class="planning-jump bank-ege-row">
+                <span class="bank-ege-label">Банк ЕГЭ</span>
+                <a class="bank-ege-link" href="{% url 'task10_bank' 'razdelitelnye' %}" title="Разделительные Ъ и Ь: все слова">6</a>
+                <a class="bank-ege-link" href="{% url 'task10_bank' 'odnovariantnye' %}" title="Одновариантные приставки: все слова">10</a>
+                <a class="bank-ege-link" href="{% url 'task10_bank' 'pristavki-z-s' %}" title="Приставки на -З и -С: все слова">11</a>
+                <a class="bank-ege-link" href="{% url 'task10_bank' 'y-i-posle-pristavok' %}" title="Ы и И после приставок: все слова">28</a>
+                <a class="bank-ege-link" href="{% url 'task10_pre_pri' %}" title="ПРЕ- и ПРИ-: все слова">29</a>
+            </div>
         </article>
 
         <article id="task11" class="article-table-container{% if level == 0 %} locked-feature{% endif %}">

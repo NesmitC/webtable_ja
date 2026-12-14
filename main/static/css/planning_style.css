@@ -4241,6 +4241,46 @@ input[type="checkbox"]:checked.task-match-incorrect {
     transform: translateX(3px);
 }
 
+/* ===== «Банк ЕГЭ»: пилюли-номера орфограмм под блоком задания ===== */
+.bank-ege-row {
+    align-items: center;
+    margin-top: 10px;
+}
+
+.bank-ege-label {
+    font-family: 'DM Sans', var(--font-body);
+    font-weight: 600;
+    font-size: 13.5px;
+    line-height: 1;
+    color: var(--color-btn-primary);
+}
+
+.bank-ege-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 34px;
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid var(--color-border);
+    border-radius: 17px;
+    background: var(--color-how-it-works-bg);
+    color: var(--color-btn-primary);
+    font-family: 'DM Sans', var(--font-body);
+    font-weight: 600;
+    font-size: 13.5px;
+    line-height: 1;
+    text-decoration: none;
+    transition: all .2s ease;
+}
+
+.bank-ege-link:hover {
+    background: #ffffff;
+    border-color: var(--color-btn-primary);
+    box-shadow: 0 2px 8px rgba(122, 82, 48, .15);
+    transform: translateY(-1px);
+}
+
 /* ===== Кнопка «Показать схему» в шапке карточки пунктуации (задание 16) =====
    Семья пилюль .orthoepy-dictionary-link; картинка грузится только по клику. */
 .task-head {
