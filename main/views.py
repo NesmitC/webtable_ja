@@ -32,7 +32,8 @@ from pathlib import Path
 import logging
 import threading
 from .task9_config import (SECTIONS as TASK9_SECTIONS, HUB as TASK9_HUB,
-                           CHERED_GROUP_TITLES, TASK10_PRE_PRI, TASK10_BANK)
+                           CHERED_GROUP_TITLES, TASK10_PRE_PRI, TASK10_BANK,
+                           TASK11_BANK, TASK9_BANK, TASK12_BANK)
 from .forms import CustomUserCreationForm, ProfileForm, CustomAuthenticationForm
 from .models import (
     UserExample, UserProfile, OrthogramExample, Orthogram, 
@@ -12768,7 +12769,16 @@ def _seo_key_prefix(orthogram_id: str) -> str:
     не смешиваются ни с историей корней задания 9, ни друг с другом."""
     if orthogram_id == '29':
         return 'task10_seo'
-    if orthogram_id in ('6', '10', '11', '28'):
+    if orthogram_id in ('6', '10', '11', '28', '31', '33', '34', '35', '37',
+                        '39', '48', '60', '61',
+                        '481', '482', '483', '484', '485',
+                        '12', '13', '14', '15', '24', '26', '27',
+                        '271', '272', '273', '274', '275',
+                        '49', '50', '51', '511', '512', '513'):
+        # страницы Банка ЕГЭ заданий 9-12: id орфограмм не пересекаются;
+        # тренажёр чередований пишет orthogram_id='CHERED', его не задеваем.
+        # Глагольные формы (511-513) пишут range_code='GLAGOLNYE' — отчёты
+        # Банка (range USHCH/POVEL/VY...) с ними не смешиваются.
         return f'task10_seo_{orthogram_id}'
     return 'task9_seo'
 
@@ -12844,6 +12854,9 @@ def task9_section(request, section: str):
     if section == 'suffiksy':
         # Суффиксы - задание 11: старый адрес живёт как редирект
         return redirect('task9_suffiksy')
+    if section in TASK9_BANK:
+        # «Банк ЕГЭ»: страница со всеми словами орфограммы корней
+        return _task10_bank_render(request, TASK9_BANK[section])
     return _task9_section_render(request, section)
 
 
@@ -12933,6 +12946,24 @@ def task10_bank(request, slug: str):
     """«Банк ЕГЭ» задания 10: страница со всеми словами выбранной орфограммы
     приставок (6, 10, 11, 28). Открыта анонимно, индексируется."""
     meta = TASK10_BANK.get(slug)
+    if meta is None:
+        raise Http404('Нет такой орфограммы')
+    return _task10_bank_render(request, meta)
+
+
+def task11_bank(request, slug: str):
+    """«Банк ЕГЭ» задания 11: страница со всеми словами выбранной орфограммы
+    суффиксов (31, 33, 34, 35, 37). Открыта анонимно, индексируется."""
+    meta = TASK11_BANK.get(slug)
+    if meta is None:
+        raise Http404('Нет такой орфограммы')
+    return _task10_bank_render(request, meta)
+
+
+def task12_bank(request, slug: str):
+    """«Банк ЕГЭ» задания 12: страница со всеми словами выбранной орфограммы
+    спряжений и причастий (49-51.3). Открыта анонимно, индексируется."""
+    meta = TASK12_BANK.get(slug)
     if meta is None:
         raise Http404('Нет такой орфограммы')
     return _task10_bank_render(request, meta)
