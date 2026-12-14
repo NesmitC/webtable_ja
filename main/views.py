@@ -918,9 +918,12 @@ def lessons_ege(request):
                                           default=0,
                                           output_field=IntegerField()))))
     st = {r['checkpoint_code']: r for r in rows}
+    # Staff видит все уроки и рубежи без цепочки (решение владельца 2026-12-14):
+    # админу нужно в любой момент посмотреть содержание урока и вариант теста.
+    staff_view = request.user.is_staff
 
     def gate(code: str) -> bool:
-        return bool(st.get(code, {}).get('any_passed'))
+        return staff_view or bool(st.get(code, {}).get('any_passed'))
 
     def n_attempts(code: str) -> int:
         return st.get(code, {}).get('attempts', 0)
@@ -11932,6 +11935,14 @@ def _checkpoint_build(request, code: str):
     return context, session_data
 
 
+def _cp_entry_allowed(request, prev_code: str) -> bool:
+    """Вход в рубеж: сдан предыдущий; staff проходит без цепочки."""
+    if request.user.is_staff:
+        return True
+    return CheckpointAttempt.objects.filter(
+        user=request.user, checkpoint_code=prev_code, passed=True).exists()
+
+
 @subscription_required('lessons')
 def checkpoint_test(request):
     """Рубеж 1–9 скрыт по решению владельца (2026-11-02): урок 10 открыт без него.
@@ -11943,8 +11954,7 @@ def checkpoint_test(request):
 def checkpoint_test_93(request):
     """Рубеж после урока 9.3 (открывает 9.4): задания 4–9.1, 9.2, 9.3.
     Доступен после сдачи рубежа 4–9.1, 9.2: цепочка не перепрыгивается."""
-    if not CheckpointAttempt.objects.filter(
-            user=request.user, checkpoint_code='cp92', passed=True).exists():
+    if not _cp_entry_allowed(request, 'cp92'):
         return redirect('lessons_ege')
     if request.method == 'POST':
         return _checkpoint_check(request, 'cp93')
@@ -11959,8 +11969,7 @@ def checkpoint_test_10(request):
     """Рубеж после урока 10 (открывает 11): три варианта задания 9 и три
     варианта задания 10, строки вразнобой по орфограммам, персонализация
     по ошибкам ученика. Доступен после сдачи рубежа 4–9.1, 9.2, 9.3, 9.4."""
-    if not CheckpointAttempt.objects.filter(
-            user=request.user, checkpoint_code='cp94', passed=True).exists():
+    if not _cp_entry_allowed(request, 'cp94'):
         return redirect('lessons_ege')
     if request.method == 'POST':
         return _checkpoint_check(request, 'cp10')
@@ -11974,8 +11983,7 @@ def checkpoint_test_10(request):
 def checkpoint_test_12(request):
     """Рубеж после урока 11 (открывает 12): три варианта заданий 9, 10 и 11.
     Доступен после сдачи рубежа 4-10: цепочка не перепрыгивается."""
-    if not CheckpointAttempt.objects.filter(
-            user=request.user, checkpoint_code='cp10', passed=True).exists():
+    if not _cp_entry_allowed(request, 'cp10'):
         return redirect('lessons_ege')
     if request.method == 'POST':
         return _checkpoint_check(request, 'cp12')
@@ -11989,8 +11997,7 @@ def checkpoint_test_12(request):
 def checkpoint_test_13(request):
     """Рубеж после урока 12 (открывает 13): по два варианта заданий
     9, 10, 11 и 12. Доступен после сдачи рубежа 9, 10, 11."""
-    if not CheckpointAttempt.objects.filter(
-            user=request.user, checkpoint_code='cp12', passed=True).exists():
+    if not _cp_entry_allowed(request, 'cp12'):
         return redirect('lessons_ege')
     if request.method == 'POST':
         return _checkpoint_check(request, 'cp13')
@@ -12004,8 +12011,7 @@ def checkpoint_test_13(request):
 def checkpoint_test_14(request):
     """Рубеж после урока 13 (открывает 14): по два варианта заданий
     9, 10, 11, 12 и 13. Доступен после сдачи рубежа 9, 10, 11, 12."""
-    if not CheckpointAttempt.objects.filter(
-            user=request.user, checkpoint_code='cp13', passed=True).exists():
+    if not _cp_entry_allowed(request, 'cp13'):
         return redirect('lessons_ege')
     if request.method == 'POST':
         return _checkpoint_check(request, 'cp14')
@@ -12019,8 +12025,7 @@ def checkpoint_test_14(request):
 def checkpoint_test_15(request):
     """Рубеж после урока 14 (открывает 15): по два варианта заданий
     9, 10, 11, 12, 13 и 14. Доступен после сдачи рубежа 9, 10, 11, 12, 13."""
-    if not CheckpointAttempt.objects.filter(
-            user=request.user, checkpoint_code='cp14', passed=True).exists():
+    if not _cp_entry_allowed(request, 'cp14'):
         return redirect('lessons_ege')
     if request.method == 'POST':
         return _checkpoint_check(request, 'cp15')
@@ -12034,8 +12039,7 @@ def checkpoint_test_15(request):
 def checkpoint_test_16(request):
     """Рубеж после урока 15 (открывает 16): по одному блоку заданий 9–14
     и три предложения с Н/НН (задание 15). Доступен после сдачи рубежа 9–14."""
-    if not CheckpointAttempt.objects.filter(
-            user=request.user, checkpoint_code='cp15', passed=True).exists():
+    if not _cp_entry_allowed(request, 'cp15'):
         return redirect('lessons_ege')
     if request.method == 'POST':
         return _checkpoint_check(request, 'cp16')
@@ -12049,8 +12053,7 @@ def checkpoint_test_16(request):
 def checkpoint_test_17(request):
     """Рубеж после урока 16 (открывает 17): блок задания 14, предложение
     с Н/НН (15) и три предложения с запятыми (16). Вход после сдачи 9–15."""
-    if not CheckpointAttempt.objects.filter(
-            user=request.user, checkpoint_code='cp16', passed=True).exists():
+    if not _cp_entry_allowed(request, 'cp16'):
         return redirect('lessons_ege')
     if request.method == 'POST':
         return _checkpoint_check(request, 'cp17')
@@ -12065,8 +12068,7 @@ def checkpoint_test_18(request):
     """Рубеж после урока 17 (открывает 18): предложение с Н/НН (15),
     5 предложений с запятыми (16) и по одному предложению (17) x3.
     Вход после сдачи рубежа 14–16."""
-    if not CheckpointAttempt.objects.filter(
-            user=request.user, checkpoint_code='cp17', passed=True).exists():
+    if not _cp_entry_allowed(request, 'cp17'):
         return redirect('lessons_ege')
     if request.method == 'POST':
         return _checkpoint_check(request, 'cp18')
@@ -12081,8 +12083,7 @@ def checkpoint_test_19(request):
     """Рубеж после урока 18 (открывает 19–20): 5 предложений с запятыми (16),
     по одному предложению (17) x2 и по одному предложению (18) x3.
     Вход после сдачи рубежа 15–17."""
-    if not CheckpointAttempt.objects.filter(
-            user=request.user, checkpoint_code='cp18', passed=True).exists():
+    if not _cp_entry_allowed(request, 'cp18'):
         return redirect('lessons_ege')
     if request.method == 'POST':
         return _checkpoint_check(request, 'cp19')
@@ -12097,8 +12098,7 @@ def checkpoint_test_20(request):
     """Рубеж после урока 19–20 (открывает 21): 5 предложений с запятыми (16),
     по одному предложению (17) и (18), по одному предложению (19) x2
     и (20) x2. Вход после сдачи рубежа 16–18."""
-    if not CheckpointAttempt.objects.filter(
-            user=request.user, checkpoint_code='cp19', passed=True).exists():
+    if not _cp_entry_allowed(request, 'cp19'):
         return redirect('lessons_ege')
     if request.method == 'POST':
         return _checkpoint_check(request, 'cp20')
@@ -12114,8 +12114,7 @@ def checkpoint_test_21(request):
     (5 строк по 3 слова), предложение с Н/НН (15), 5 предложений с запятыми
     (16), по одному предложению (17–20) и случайный подтип задания 21.
     Вход после сдачи рубежа 16–20."""
-    if not CheckpointAttempt.objects.filter(
-            user=request.user, checkpoint_code='cp20', passed=True).exists():
+    if not _cp_entry_allowed(request, 'cp20'):
         return redirect('lessons_ege')
     if request.method == 'POST':
         return _checkpoint_check(request, 'cp21')
@@ -12129,8 +12128,7 @@ def checkpoint_test_21(request):
 def checkpoint_test_94(request):
     """Финальный рубеж задания 9 (после урока 9.4): 4–9.1, 9.2, 9.3, 9.4.
     Доступен после сдачи рубежа 4–9.1, 9.2, 9.3."""
-    if not CheckpointAttempt.objects.filter(
-            user=request.user, checkpoint_code='cp93', passed=True).exists():
+    if not _cp_entry_allowed(request, 'cp93'):
         return redirect('lessons_ege')
     if request.method == 'POST':
         return _checkpoint_check(request, 'cp94')
@@ -12144,8 +12142,7 @@ def checkpoint_test_94(request):
 def checkpoint_test_92(request):
     """Рубеж после урока 9.2 (открывает 9.3): задания 4–9.1 и 9.2.
     Доступен после сдачи рубежа 4–9.1: цепочка уроков не перепрыгивается."""
-    if not CheckpointAttempt.objects.filter(
-            user=request.user, checkpoint_code='cp91', passed=True).exists():
+    if not _cp_entry_allowed(request, 'cp91'):
         return redirect('lessons_ege')
     if request.method == 'POST':
         return _checkpoint_check(request, 'cp92')
