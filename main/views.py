@@ -406,6 +406,20 @@ def _correction_reference(incorrect: str, correct: str,
     return correct.lower().strip()
 
 
+def _correction_answer_matches(user_answer: str, correct: str) -> bool:
+    """Задание 7: эталон — исправленное слово, но ученик видит словосочетание
+    и может выписать его целиком («сверкнула молния»). Принимаем ответ, если
+    эталонное слово есть среди слов ответа; порядок слов не важен.
+    Многословный эталон (fallback битых строк) сравниваем целиком."""
+    ua = (user_answer or '').strip().lower()
+    cr = (correct or '').strip().lower()
+    if not ua or not cr:
+        return False
+    if ' ' in cr:
+        return _normalize_text(ua) == _normalize_text(cr)
+    return _normalize_text(cr) in [_normalize_text(t) for t in ua.split()]
+
+
 def _normalize_text(text):
     """
     Унифицированная нормализация текста для сравнения ответов.
@@ -933,18 +947,18 @@ def lessons_ege(request):
         return st.get(code, {}).get('best') or 0
 
     # Уроки 23–25 и 26 открываются, когда пройдена вся цепочка уроков 1–22.
-    # «Урок пройден» = сдан его рубеж; уроки без рубежа (1–3, 4–8, 9.1, 21)
-    # открыты всегда. Входы рубежей не перепрыгиваются, но AND всех гейтов
-    # считаем явно — формулировка владельца дословно.
+    # «Урок пройден» = сдан его рубеж; уроки без рубежа (1–3, 4–8, 9.1,
+    # 21, 22) открыты всегда — cp21 из цепочки исключён (урок 22 открыт
+    # без рубежа, решение владельца 16.12.2026).
     codes = ['91', '92', '93', '94', '10', '12', '13', '14',
-             '15', '16', '17', '18', '19', '20', '21']
+             '15', '16', '17', '18', '19', '20']
     lessons_23_26_open = all(gate('cp' + c) for c in codes)
-    # 8 уроков без рубежа + 14 карточек по гейтам + 2 новых (23–25, 26);
-    # 12.2, 27 и итоговое сочинение — заглушки «откроется позже».
+    # 9 уроков без рубежа (включая 22) + 13 карточек по гейтам
+    # + 2 новых (23–25, 26); 12.2, 27 и итоговое сочинение — заглушки.
     # cp20 в прогресс не считаем: его урок 21 открыт без рубежа.
     open_gates = sum(gate('cp' + c) for c in codes if c != '20')
     lessons_total_count = 27
-    lessons_open_count = 8 + open_gates + (2 if lessons_23_26_open else 0)
+    lessons_open_count = 9 + open_gates + (2 if lessons_23_26_open else 0)
     lessons_progress_pct = round(lessons_open_count * 100 / lessons_total_count)
     return render(request, 'lessons_ege.html', {
         'cp9_passed': gate('cp9'),
@@ -5596,7 +5610,7 @@ def check_correction_view(request):
     user_answer = data.get('answer', '').lower().strip()
     test = request.session.get('correction_test', {})
     correct = test.get('correct_answer', '')
-    is_correct = user_answer == correct
+    is_correct = _correction_answer_matches(user_answer, correct)
     return JsonResponse({
         'is_correct': is_correct,
         'correct': test.get('correct_answer', '').upper(),
@@ -6486,9 +6500,7 @@ def check_starting_diagnostic(request):
         if 'answer_7' in session:
             correct = session['answer_7'].strip().lower()
             user_ans = user_answers_dict.get('7', '').strip().lower()
-            user_words_list = user_ans.split()
-            user_word = user_words_list[-1] if user_words_list else ''
-            is_correct = _normalize_text(user_word) == _normalize_text(correct)
+            is_correct = _correction_answer_matches(user_ans, correct)
             results['7'] = {'is_correct': is_correct}
             total_score += int(is_correct)
             max_score += 1
@@ -9331,9 +9343,7 @@ def check_oge_diagnostic(request):
         if 'answer_7' in session:
             correct = session['answer_7'].strip().lower()
             user_ans = user_answers_dict.get('8', '').strip().lower()
-            user_words_list = user_ans.split()
-            user_word = user_words_list[-1] if user_words_list else ''
-            is_correct = _normalize_text(user_word) == _normalize_text(correct)
+            is_correct = _correction_answer_matches(user_ans, correct)
             score = 1 if is_correct else 0
             results['8'] = {
                 'is_correct': is_correct, 'score': score, 'max_score': 1,
@@ -12218,13 +12228,10 @@ def _checkpoint_check(request, code: str):
         results['6'] = (_normalize_text(str(user_answers.get('6', '')).strip())
                         in [_normalize_text(v) for v in variants])
 
-    # === Задание 7: грамматика (последнее слово ответа) ===
+    # === Задание 7: грамматика (эталонное слово среди слов ответа) ===
     if 'answer_7' in session:
         user_ans = str(user_answers.get('7', '')).strip().lower()
-        user_words_list = user_ans.split()
-        user_word = user_words_list[-1] if user_words_list else ''
-        results['7'] = (_normalize_text(user_word)
-                        == _normalize_text(session['answer_7'].strip().lower()))
+        results['7'] = _correction_answer_matches(user_ans, session['answer_7'])
 
     # === Задание 8: соответствие (побуквенно для подсветки) ===
     task8_correct = session.get('task8_correct', {})

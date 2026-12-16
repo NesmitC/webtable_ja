@@ -917,7 +917,7 @@
                     </div>
                 </details>
 
-                <!-- Рубеж после урока 21: открывает урок 22 -->
+                <!-- Рубеж после урока 21 (урок 22 открыт без рубежа) -->
                 {% if cp20_passed %}
                 <a href="{% url 'checkpoint_test_21' %}" class="lesson-card lesson-card--active"
                     style="display:block;text-decoration:none;color:inherit;">
@@ -925,14 +925,14 @@
                         <span class="lesson-card__icon lesson-card__icon--play">⚑</span>
                         <span class="lesson-card__info">
                             <h3 class="lesson-card__title">Рубежный тест: задания 9–21</h3>
-                            <span class="lesson-card__status lesson-card__status--open">{% if cp21_passed %}Сдан: урок 22 открыт · можно пересдать{% else %}Пройти рубеж — откроется урок 22{% endif %}</span>
+                            <span class="lesson-card__status lesson-card__status--open">{% if cp21_passed %}Сдан · можно пересдать{% else %}Пройти рубеж{% endif %}</span>
                         </span>
                         <span class="lesson-card__chevron">→</span>
                     </div>
                 </a>
                 {% endif %}
-                <!-- Задание 22: открывается после рубежа 9–21 -->
-                {% if cp21_passed %}<details class="lesson-card lesson-card--active">{% else %}<details class="lesson-card lesson-card--locked">{% endif %}
+                <!-- Задание 22: АКТИВНЫЙ без рубежа (как урок 21) — решение владельца 16.12.2026 -->
+                <details class="lesson-card lesson-card--active">
                     <summary class="lesson-card__header">
                         <span class="lesson-card__icon lesson-card__icon--play">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
@@ -941,7 +941,7 @@
                         </span>
                         <span class="lesson-card__info">
                             <h3 class="lesson-card__title">Задание 22 (средства выразительности)</h3>
-                            <span class="lesson-card__status {% if cp21_passed %}lesson-card__status--open{% else %}lesson-card__status--locked{% endif %}">{% if cp21_passed %}Открыт{% else %}Откроется после рубежного теста 9–21{% endif %}</span>
+                            <span class="lesson-card__status lesson-card__status--open">Открыт</span>
                         </span>
                         <span class="lesson-card__chevron">▾</span>
                     </summary>
