@@ -243,6 +243,7 @@ urlpatterns = [
     path('sklonenie-chislitelnyh/', views.sklonenie_chislitelnyh, name='sklonenie_chislitelnyh'),
     path('ege/uprazhneniya-na-predlogi/', views.predlogi_uprazhnenie,
          name='predlogi_uprazhnenie'),
+    path('api/check-predlogi/', views.check_predlogi, name='check_predlogi'),
     path('favicon.ico', RedirectView.as_view(url='/static/favicon.svg', permanent=True)),
     # Политика обработки персональных данных
     path('privacy/', views.privacy, name='privacy'),

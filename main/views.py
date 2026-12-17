@@ -13019,10 +13019,11 @@ def task12_bank(request, slug: str):
 
 @login_required
 def predlogi_uprazhnenie(request):
-    """Упражнения на правописание предлогов (задания 7–8): тренировочные
-    листы владельца со смайликами. Проверка на клиенте, без летописи.
-    Вход — как у страницы тренажёров: зарегистрированные."""
-    from .predlogi_data import PREDLOGI_SENTENCES, PREDLOGI_SENTENCES_2
+    """Упражнения на правописание предлогов (задания 7–8): листы владельца
+    со смайликами. Летопись и история — как у задания 9 (Task9Attempt/
+    Task9WordStat, псевдо-орфограмма PREDLOGI, диапазоны EX1/EX2)."""
+    from .predlogi_data import (PREDLOGI_SENTENCES, PREDLOGI_SENTENCES_2,
+                                PREDLOGI_ORTH)
 
     def items(rows):
         return [{'n': i, 'text': text, 'key': key, 'options': opts.split(',')}
@@ -13031,9 +13032,89 @@ def predlogi_uprazhnenie(request):
     exercises = [
         {'num': 1,
          'title': 'Вставь букву. Отличай предлог от существительного!',
-         'items': items(PREDLOGI_SENTENCES)},
+         'items': items(PREDLOGI_SENTENCES),
+         'report': _task9_report(request.user, PREDLOGI_ORTH, 'EX1'),
+         'report_id': 'predlogi-report-1'},
         {'num': 2,
-         'title': 'Вставь букву. Производные предлоги требуют дательного падежа',
-         'items': items(PREDLOGI_SENTENCES_2)},
+         'title': 'Вставь букву. Отличай предлог от существительного!',
+         'items': items(PREDLOGI_SENTENCES_2),
+         'report': _task9_report(request.user, PREDLOGI_ORTH, 'EX2'),
+         'report_id': 'predlogi-report-2'},
     ]
     return render(request, 'predlogi.html', {'exercises': exercises})
+
+
+@login_required
+def check_predlogi(request):
+    """Проверка упражнения на предлоги: ключи с сервера, летопись ошибок
+    и история — в общие Task9Attempt/Task9WordStat (PREDLOGI/EX1|EX2)."""
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Только POST'}, status=405)
+    from .predlogi_data import (PREDLOGI_SENTENCES, PREDLOGI_SENTENCES_2,
+                                PREDLOGI_ORTH)
+    try:
+        data = json.loads(request.body)
+        ex_num = int(data.get('exercise', 0))
+        answers = data.get('answers', {})
+    except Exception:
+        return JsonResponse({'error': 'Некорректные данные'}, status=400)
+    rows = {1: PREDLOGI_SENTENCES, 2: PREDLOGI_SENTENCES_2}.get(ex_num)
+    if rows is None:
+        return JsonResponse({'error': 'Нет такого упражнения'}, status=400)
+    range_code = f'EX{ex_num}'
+
+    results = {}
+    resolved = []
+    now = timezone.now()
+    now_msk = timezone.localtime(now, ZoneInfo('Europe/Moscow'))
+    chosen_count = correct_count = 0
+    with transaction.atomic():
+        attempt = Task9Attempt.objects.create(
+            user=request.user, orthogram_id=PREDLOGI_ORTH,
+            range_code=range_code, total_words=len(rows))
+        for i, (text, key, opts) in enumerate(rows, 1):
+            raw = str(answers.get(str(i), '')).strip().lower()
+            if not raw or raw == '😊':
+                results[str(i)] = None   # буква не выбрана — не ошибка и не в летопись
+                continue
+            chosen_count += 1
+            ok = raw == key
+            results[str(i)] = ok
+            correct_count += int(ok)
+            # 😊 -> маска *1*: общий Task9Report подставляет букву ученика
+            word = text.replace('😊', '*1*')
+            if len(word) > 100:   # поле word ограничено 100 символами
+                word = word[:99] + '…'
+            Task9AttemptWord.objects.create(
+                attempt=attempt, word=word, chosen_letter=raw,
+                correct_letter=key, is_correct=ok)
+            stat, _ = Task9WordStat.objects.get_or_create(
+                user=request.user, orthogram_id=PREDLOGI_ORTH, word=word,
+                defaults={'range_code': range_code, 'correct_letter': key})
+            stat.range_code = range_code
+            stat.correct_letter = key
+            stat.attempts += 1
+            stat.last_seen = now
+            stat.last_result = ok
+            stat.last_chosen_letter = raw
+            if ok:
+                if stat.in_correction:
+                    resolved.append({'word': word, 'correct_letter': key})
+                stat.in_correction = False
+                stat.correction_since = None
+            else:
+                stat.errors += 1
+                if not stat.in_correction:
+                    stat.in_correction = True
+                    stat.correction_since = now_msk.date()
+            stat.save()
+        attempt.chosen_count = chosen_count
+        attempt.correct_count = correct_count
+        attempt.save(update_fields=['chosen_count', 'correct_count'])
+    return JsonResponse({
+        'results': results,
+        'correct_count': correct_count,
+        'total_count': len(rows),
+        'resolved': resolved,
+        'report': _task9_report(request.user, PREDLOGI_ORTH, range_code),
+    })

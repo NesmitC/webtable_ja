@@ -35,12 +35,15 @@ window.Task9Report = {
         );
     },
 
-    /** Блоки ошибок по датам; пусто — вердикт «Молодца» */
-    renderCorrection(items, resolved) {
-        const host = document.getElementById('task9-correction-blocks');
+    /** Блоки ошибок по датам; пусто — вердикт «Молодца».
+        root — контейнер отчёта: на странице может быть несколько блоков
+        (упражнения на предлоги), id внутри каждого свои. */
+    renderCorrection(items, resolved, root) {
+        root = root || document;
+        const host = root.querySelector('#task9-correction-blocks');
         if (!host) return;
-        const cnt = document.getElementById('task9-correction-count');
-        const note = document.getElementById('task9-resolved-note');
+        const cnt = root.querySelector('#task9-correction-count');
+        const note = root.querySelector('#task9-resolved-note');
 
         if (note) {
             note.innerHTML = (resolved && resolved.length)
@@ -74,8 +77,9 @@ window.Task9Report = {
     },
 
     /** История прохождений: дата, результат, процент */
-    renderHistory(attempts) {
-        const host = document.getElementById('task9-history-container');
+    renderHistory(attempts, root) {
+        root = root || document;
+        const host = root.querySelector('#task9-history-container');
         if (!host) return;
         if (!attempts || !attempts.length) {
             host.innerHTML = '<div class="history-empty">Прохождений пока нет.</div>';
@@ -113,7 +117,7 @@ window.Task9Report = {
             '<div id="task9-history-container"></div>' +
             '</section>';
         container.appendChild(wrap);
-        this.renderCorrection(report.correction || [], resolved || []);
-        this.renderHistory(report.attempts || []);
+        this.renderCorrection(report.correction || [], resolved || [], wrap);
+        this.renderHistory(report.attempts || [], wrap);
     },
 };

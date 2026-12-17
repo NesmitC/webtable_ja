@@ -28,23 +28,13 @@
             <span class="diag-badge-label">Правописание предлогов</span>
         </h1>
 
+        <!-- CSRF для POST проверки (рендер ставит cookie csrftoken) -->
+        <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+
         {% for ex in exercises %}
-        <section class="block-answer-still-content task9-seo-content prelogi-content prelogi-block">
+        <section class="block-answer-still-content task9-seo-content prelogi-content prelogi-block"
+            data-exercise="{{ ex.num }}">
             <h2 class="title-planing">Упражнение {{ ex.num }}. {{ ex.title }}</h2>
-            {% if ex.num == 1 %}
-            <p class="exercise-instruction">
-                Вставь букву: кликни на 😊 и выбери вариант из списка.
-                Отличай производный предлог от существительного с предлогом:
-                <em>в течение дня</em> (предлог) — <em>в течении реки</em> (существительное).
-                Когда закончишь — нажми «Проверить».
-            </p>
-            {% else %}
-            <p class="exercise-instruction">
-                После предлогов <em>благодаря, вопреки, согласно, подобно, наперекор,
-                навстречу, вслед, наперерез, соразмерно</em> существительное стоит
-                в дательном падеже (кому? чему?): согласно приказ<b>у</b>, вопреки прогноз<b>у</b>.
-            </p>
-            {% endif %}
             {% for it in ex.items %}
             <p class="practice-line prelogi-line" data-n="{{ it.n }}" data-key="{{ it.key }}"
                 data-options="{{ it.options|join:',' }}">{{ it.n }}) {{ it.text }}</p>
@@ -53,6 +43,7 @@
                 <button type="button" class="check-answers check-task-submit prelogi-check">Проверить</button>
             </div>
             <p class="task9-result prelogi-result" hidden></p>
+            {{ ex.report|json_script:ex.report_id }}
         </section>
         {% endfor %}
 
@@ -64,7 +55,8 @@
     </main>
 
     {% include 'includes/footer.html' %}
-    <script src="{% static 'js/prelogi.js' %}?v=1"></script>
+    <script src="{% static 'js/task9_report.js' %}?v=2"></script>
+    <script src="{% static 'js/prelogi.js' %}?v=2"></script>
 </body>
 
 </html>
