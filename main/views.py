@@ -13015,3 +13015,25 @@ def task12_bank(request, slug: str):
     if meta is None:
         raise Http404('Нет такой орфограммы')
     return _task10_bank_render(request, meta)
+
+
+@login_required
+def predlogi_uprazhnenie(request):
+    """Упражнения на правописание предлогов (задания 7–8): тренировочные
+    листы владельца со смайликами. Проверка на клиенте, без летописи.
+    Вход — как у страницы тренажёров: зарегистрированные."""
+    from .predlogi_data import PREDLOGI_SENTENCES, PREDLOGI_SENTENCES_2
+
+    def items(rows):
+        return [{'n': i, 'text': text, 'key': key, 'options': opts.split(',')}
+                for i, (text, key, opts) in enumerate(rows, 1)]
+
+    exercises = [
+        {'num': 1,
+         'title': 'Вставь букву. Отличай предлог от существительного!',
+         'items': items(PREDLOGI_SENTENCES)},
+        {'num': 2,
+         'title': 'Вставь букву. Производные предлоги требуют дательного падежа',
+         'items': items(PREDLOGI_SENTENCES_2)},
+    ]
+    return render(request, 'predlogi.html', {'exercises': exercises})

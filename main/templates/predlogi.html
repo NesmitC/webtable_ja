@@ -1,0 +1,70 @@
+{% load static %}<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    {% include 'includes/metrika.html' %}
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Упражнения на правописание предлогов: задания 7–8 ЕГЭ | Нейростат</title>
+    <meta name="description" content="Тренировочное упражнение: производные предлоги и омонимичные существительные — в течение/в течении, по окончании, вследствие. 42 предложения с мгновенной проверкой.">
+    <meta name="robots" content="noindex, follow">
+    <link rel="canonical" href="https://neurostat.ru/ege/uprazhneniya-na-predlogi/">
+
+    <link rel="stylesheet" href="{% static 'css/reset.css' %}">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <link rel="stylesheet" href="{% static 'css/planning_style.css' %}?v=20261016">
+    <link rel="stylesheet" href="{% static 'css/adaptive.css' %}">
+    <link rel="stylesheet" href="{% static 'css/task9.css' %}?v=12">
+</head>
+
+<body>
+    {% include 'includes/header.html' %}
+
+    <main class="page-container-trainers task9-page">
+
+        <h1 class="diag-badge-wrap">
+            <span class="hero__badge">ЕГЭ · Русский язык · 2027</span>
+            <span class="diag-badge-sep" aria-hidden="true"></span>
+            <span class="diag-badge-label">Правописание предлогов</span>
+        </h1>
+
+        {% for ex in exercises %}
+        <section class="block-answer-still-content task9-seo-content prelogi-content prelogi-block">
+            <h2 class="title-planing">Упражнение {{ ex.num }}. {{ ex.title }}</h2>
+            {% if ex.num == 1 %}
+            <p class="exercise-instruction">
+                Вставь букву: кликни на 😊 и выбери вариант из списка.
+                Отличай производный предлог от существительного с предлогом:
+                <em>в течение дня</em> (предлог) — <em>в течении реки</em> (существительное).
+                Когда закончишь — нажми «Проверить».
+            </p>
+            {% else %}
+            <p class="exercise-instruction">
+                После предлогов <em>благодаря, вопреки, согласно, подобно, наперекор,
+                навстречу, вслед, наперерез, соразмерно</em> существительное стоит
+                в дательном падеже (кому? чему?): согласно приказ<b>у</b>, вопреки прогноз<b>у</b>.
+            </p>
+            {% endif %}
+            {% for it in ex.items %}
+            <p class="practice-line prelogi-line" data-n="{{ it.n }}" data-key="{{ it.key }}"
+                data-options="{{ it.options|join:',' }}">{{ it.n }}) {{ it.text }}</p>
+            {% endfor %}
+            <div class="practice-buttons">
+                <button type="button" class="check-answers check-task-submit prelogi-check">Проверить</button>
+            </div>
+            <p class="task9-result prelogi-result" hidden></p>
+        </section>
+        {% endfor %}
+
+        <div class="task9-nav">
+            <a class="orthoepy-dictionary-link" href="{% url 'trainers_ege' %}#task7-8">Тренажёры: задания 7–8 <span class="arrow">→</span></a>
+            <a class="orthoepy-dictionary-link" href="{% url 'lessons_ege' %}">Видеоуроки <span class="arrow">→</span></a>
+        </div>
+
+    </main>
+
+    {% include 'includes/footer.html' %}
+    <script src="{% static 'js/prelogi.js' %}?v=1"></script>
+</body>
+
+</html>
