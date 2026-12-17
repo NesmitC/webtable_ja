@@ -26,7 +26,7 @@
             <h2 class="diagnostic-full-test__subtitle">{{ cp_heading }}</h2>
             <p class="practice-line diagnostic-full-test__paragraph">
                 {% if cp_unlock_lesson %}Чтобы открылся урок {{ cp_unlock_lesson }}, допусти не более {{ max_errors }} ошибок.{% else %}Это финальный рубеж задания 9: допусти не более {{ max_errors }} ошибок.{% endif %}
-                Неверное задание — одна ошибка, независимо от числа строк в нём.
+                {% if cp_per_word %}Каждое неверное слово заданий 9–15 — отдельная ошибка{% if cp_code == 'cp17' or cp_code == 'cp18' or cp_code == 'cp21' %}; в пунктуационных предложениях неверное предложение — одна ошибка{% endif %}.{% else %}Неверное задание — одна ошибка, независимо от числа строк в нём.{% endif %}
                 Пересдавать можно сколько угодно раз: задания каждый раз собираются заново.
             </p>
             {% if cp_passed_already %}

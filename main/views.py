@@ -10881,6 +10881,20 @@ CHECKPOINT_MAX_ERRORS = {'cp9': 3, 'cp91': 2, 'cp92': 2, 'cp93': 2, 'cp94': 2,
                          'cp10': 2, 'cp12': 2, 'cp13': 2, 'cp14': 2, 'cp15': 2,
                          'cp16': 2, 'cp17': 2, 'cp18': 2, 'cp19': 2, 'cp20': 2,
                          'cp21': 2}
+# Рубежи, где каждое неверное СЛОВО заданий 9–15 = отдельная ошибка
+# (решение владельца 17.12.2026): раньше ошибка считалась на блок/подзадание,
+# и три неверных слова в двух блоках давали «2 ошибки — сдан» (скрин владельца:
+# блоки проверяемых/непроверяемых = cp92). Правило распространяется на все
+# рубежи со словесными заданиями 9–15, включая словесные блоки cp17/18/cp21;
+# пунктуационные предложения (16–21) по-прежнему 1 ошибка на блок.
+# Ранее сданные попытки не пересчитываются: вердикт в CheckpointAttempt.passed.
+CHECKPOINT_PER_WORD_ERRORS = {'cp91', 'cp92', 'cp93', 'cp94',
+                              'cp10', 'cp12', 'cp13', 'cp14', 'cp15',
+                              'cp16', 'cp17', 'cp18', 'cp21'}
+# Блоки словесных заданий (не пунктуация 16–21)
+CHECKPOINT_WORD_TASK_PREFIXES = ('9b', '10b', '11b', '12b', '13b', '14b', '15b')
+# Подзадания задания 9 в cp91–94: их буквы тоже считаем пословно
+CHECKPOINT_WORD_SUBTASKS = {'9', '92', '93', '94'}
 # Орфограмма буквы строки задания 9 -> подзадание (9.1/9.2/9.3/9.4)
 CHECKPOINT_ORTH_SUBTASK = {
     '1': '9', '2': '92',
@@ -11942,6 +11956,7 @@ def _checkpoint_build(request, code: str):
         'cp_tasks': meta['tasks'],
         'cp_task_rows': _task_rows(code),
         'cp_code': code,
+        'cp_per_word': code in CHECKPOINT_PER_WORD_ERRORS,
     })
     return context, session_data
 
@@ -12279,11 +12294,37 @@ def _checkpoint_check(request, code: str):
                 results[f'9-{i}'] for i, u in enumerate(units, 1)
                 if u == unit)
 
-    # === Итог: неверное задание = 1 ошибка ===
+    # === Итог ===
     scored_tasks = [t for t in meta['tasks'] if t in results]
-    error_count = sum(1 for t in scored_tasks if not results[t])
-    total_tasks = len(scored_tasks)
-    correct_count = total_tasks - error_count
+    if code in CHECKPOINT_PER_WORD_ERRORS and expected_letters:
+        # Каждое неверное слово заданий 9–15 — отдельная ошибка;
+        # пунктуационные блоки (16–21) — по-прежнему 1 ошибка на блок.
+        if code in ('cp91', 'cp92', 'cp93', 'cp94'):
+            # units здесь нет: все буквы задания 9 — словесные
+            word_errors = sum(1 for i in range(1, len(expected_letters) + 1)
+                              if not results[f'9-{i}'])
+            non_word = [t for t in scored_tasks
+                        if t not in CHECKPOINT_WORD_SUBTASKS]
+            n_word_units = len(expected_letters)
+        else:
+            word_errors = sum(
+                1 for i, u in enumerate(units or [], 1)
+                if u and u.startswith(CHECKPOINT_WORD_TASK_PREFIXES)
+                and not results[f'9-{i}'])
+            non_word = [t for t in scored_tasks
+                        if not t.startswith(CHECKPOINT_WORD_TASK_PREFIXES)]
+            n_word_units = sum(
+                1 for u in (units or [])
+                if u and u.startswith(CHECKPOINT_WORD_TASK_PREFIXES))
+        block_errors = sum(1 for t in non_word if not results[t])
+        error_count = word_errors + block_errors
+        total_tasks = n_word_units + len(non_word)
+        correct_count = total_tasks - error_count
+    else:
+        # Неверное задание/блок = 1 ошибка
+        error_count = sum(1 for t in scored_tasks if not results[t])
+        total_tasks = len(scored_tasks)
+        correct_count = total_tasks - error_count
     passed = total_tasks > 0 and error_count <= CHECKPOINT_MAX_ERRORS[code]
 
     attempt = CheckpointAttempt.objects.create(
@@ -12371,7 +12412,7 @@ def _checkpoint_owner_report(request, attempt, results: dict) -> None:
         f"Ученик: {attempt.user.username} "
         f"({attempt.user.email or '-'})\n"
         f"Рубеж: {meta.get('heading', attempt.checkpoint_code)}\n"
-        f"Попытка #{number}: {status} - блоков верных "
+        f"Попытка #{number}: {status} - верных "
         f"{attempt.correct_count} из {attempt.total_tasks}, "
         f"ошибок: {attempt.error_count}\n"
         f"Провалены блоки: {', '.join(failed) if failed else 'нет'}\n"
