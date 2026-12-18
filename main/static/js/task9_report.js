@@ -89,8 +89,8 @@ window.Task9Report = {
             ' → <b>' + this.esc(w.correct) + '</b>');
     },
 
-    /** История прохождений: ВСЕ попытки, каждая раскрывается до слов.
-        Данные хранятся полностью — виден рост или его отсутствие. */
+    /** История прохождений: ВСЕ попытки, слова каждой видны сразу —
+        полный путь ученика стимулирует и показывает рост (или его отсутствие). */
     renderHistory(attempts, root) {
         root = root || document;
         const host = root.querySelector('#task9-history-container');
@@ -104,13 +104,13 @@ window.Task9Report = {
         attempts.forEach(a => {
             const pct = a.chosen ? Math.round(a.correct / a.chosen * 100) : 0;
             const cls = pct >= 80 ? 'history-pct--high' : (pct >= 50 ? 'history-pct--mid' : 'history-pct--low');
-            html += '<tr class="history-row" data-att="' + a.id + '">' +
+            html += '<tr class="history-row">' +
                 '<td>' + this.esc(a.date) + '</td>' +
                 '<td>верно ' + a.correct + ' из ' + a.chosen + '</td>' +
                 '<td class="history-pct ' + cls + '">' + pct + '%</td>' +
                 '</tr>';
             if (a.words && a.words.length) {
-                html += '<tr class="history-words" data-att="' + a.id + '" hidden><td colspan="3">' +
+                html += '<tr class="history-words"><td colspan="3">' +
                     '<div class="history-words__list">' +
                     a.words.map(w => this.attemptWordHtml(w)).join(', ') +
                     '</div></td></tr>';
@@ -118,15 +118,6 @@ window.Task9Report = {
         });
         html += '</tbody></table>';
         host.innerHTML = html;
-        // клик по строке — раскрыть/скрыть слова прохождения
-        host.querySelectorAll('.history-row').forEach(row => {
-            row.style.cursor = 'pointer';
-            row.title = 'Нажмите, чтобы увидеть слова этого прохождения';
-            row.addEventListener('click', () => {
-                const w = host.querySelector('.history-words[data-att="' + row.dataset.att + '"]');
-                if (w) w.hidden = !w.hidden;
-            });
-        });
     },
 
     /** Монтирует оба блока отчёта в конец контейнера упражнения */
