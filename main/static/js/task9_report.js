@@ -76,7 +76,21 @@ window.Task9Report = {
         host.innerHTML = html;
     },
 
-    /** История прохождений: дата, результат, процент */
+    /** Слово прохождения: буква ученика против эталона (маска *N* или 😊) */
+    attemptWordHtml(w) {
+        const mark = /\*[^*]+\*|😊/;
+        const esc = this.esc(w.word);
+        if (!mark.test(w.word)) return esc;
+        if (w.ok) {
+            return esc.replace(mark, '<b>' + this.esc(w.correct) + '</b>');
+        }
+        return esc.replace(mark,
+            '<span class="wrong-stress">' + this.esc(w.chosen || '—') + '</span>' +
+            ' → <b>' + this.esc(w.correct) + '</b>');
+    },
+
+    /** История прохождений: ВСЕ попытки, каждая раскрывается до слов.
+        Данные хранятся полностью — виден рост или его отсутствие. */
     renderHistory(attempts, root) {
         root = root || document;
         const host = root.querySelector('#task9-history-container');
@@ -90,14 +104,29 @@ window.Task9Report = {
         attempts.forEach(a => {
             const pct = a.chosen ? Math.round(a.correct / a.chosen * 100) : 0;
             const cls = pct >= 80 ? 'history-pct--high' : (pct >= 50 ? 'history-pct--mid' : 'history-pct--low');
-            html += '<tr>' +
+            html += '<tr class="history-row" data-att="' + a.id + '">' +
                 '<td>' + this.esc(a.date) + '</td>' +
                 '<td>верно ' + a.correct + ' из ' + a.chosen + '</td>' +
                 '<td class="history-pct ' + cls + '">' + pct + '%</td>' +
                 '</tr>';
+            if (a.words && a.words.length) {
+                html += '<tr class="history-words" data-att="' + a.id + '" hidden><td colspan="3">' +
+                    '<div class="history-words__list">' +
+                    a.words.map(w => this.attemptWordHtml(w)).join(', ') +
+                    '</div></td></tr>';
+            }
         });
         html += '</tbody></table>';
         host.innerHTML = html;
+        // клик по строке — раскрыть/скрыть слова прохождения
+        host.querySelectorAll('.history-row').forEach(row => {
+            row.style.cursor = 'pointer';
+            row.title = 'Нажмите, чтобы увидеть слова этого прохождения';
+            row.addEventListener('click', () => {
+                const w = host.querySelector('.history-words[data-att="' + row.dataset.att + '"]');
+                if (w) w.hidden = !w.hidden;
+            });
+        });
     },
 
     /** Монтирует оба блока отчёта в конец контейнера упражнения */

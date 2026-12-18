@@ -2873,14 +2873,28 @@ def _task9_correction_data(user, orthogram_id: str, range_code: str) -> list:
 
 
 def _task9_attempts_data(user, orthogram_id: str, range_code: str) -> list:
-    """История прохождений блока задания 9 (20 последних)."""
-    attempts = Task9Attempt.objects.filter(
+    """История прохождений блока: ВСЕ попытки (данные хранятся полностью,
+    решение владельца 18.12.2026 — виден рост или его отсутствие).
+    Каждая строка — с id и словами прохождения для раскрывающегося разбора;
+    слова тянутся одним запросом, не по запросу на попытку."""
+    attempts = list(Task9Attempt.objects.filter(
         user=user, orthogram_id=orthogram_id, range_code=range_code,
-    ).order_by('-created_at')[:20]
+    ).order_by('-created_at'))
+    words_by_att = {}
+    for w in Task9AttemptWord.objects.filter(
+            attempt__in=attempts).order_by('id'):
+        words_by_att.setdefault(w.attempt_id, []).append({
+            'word': w.word,
+            'chosen': w.chosen_letter or '',
+            'correct': w.correct_letter,
+            'ok': w.is_correct,
+        })
     return [{
+        'id': a.id,
         'date': timezone.localtime(a.created_at, ZoneInfo('Europe/Moscow')).strftime('%d.%m.%Y %H:%M'),
         'chosen': a.chosen_count,
         'correct': a.correct_count,
+        'words': words_by_att.get(a.id, []),
     } for a in attempts]
 
 

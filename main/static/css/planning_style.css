@@ -492,6 +492,22 @@
     padding: 8px 0;
 }
 
+/* Раскрывающийся разбор прохождения: клик по строке истории — слова */
+.history-table .history-row:hover td {
+    background: #faf6ef;
+}
+
+.history-table .history-words td {
+    padding: 8px 16px 12px 0;
+    background: #faf6ef;
+}
+
+.history-words__list {
+    font-size: 13.5px;
+    line-height: 1.7;
+    color: var(--color-text);
+}
+
 .block-task-num {
     margin: 0;
 }
