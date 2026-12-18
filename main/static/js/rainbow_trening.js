@@ -10,6 +10,7 @@ import { Gender, Case, numToWord } from "./rainbow_numToWord.js";
 const trainingNumber = document.querySelector("#training-number");
 const trainingControls = document.querySelector(".training-controls");
 const trainingReload = document.querySelector("#training-reload");
+const trainingStart = document.querySelector("#training-start");
 const trainingCheck = document.querySelector("#training-check");
 const trainingInput = document.querySelector("#training-input");
 const trainingSheet = document.querySelector(".training-sheet");
@@ -249,6 +250,27 @@ const updateCurrentNumber = num => {
   insertCaseNodes(currentCases);
 };
 
+// === Игровая логика раскрытия: ввёл число → активна «Начать» → матрица
+// проявилась → активна «Проверить». До старта таблица под блюром. ===
+let loadedNumber = null;
+
+const lockSheet = () => {
+  trainingSheet.classList.add("is-locked");
+  trainingCheck.disabled = true;
+};
+
+const startExercise = num => {
+  updateCurrentNumber(num);
+  loadedNumber = num;
+  trainingSheet.classList.remove("is-locked");
+  trainingCheck.disabled = false;
+  trainingStart.disabled = true;
+};
+
+trainingStart.addEventListener("click", () => {
+  if (lastInput) startExercise(lastInput);
+});
+
 trainingCheck.addEventListener("click", () => {
   const inputs = document.querySelectorAll(".suf-check");
   if (inputs.length) {
@@ -283,8 +305,11 @@ trainingCheck.addEventListener("click", () => {
 trainingReload.addEventListener("click", () => {
   trainingInput.value = "";
   lastInput = null;
+  loadedNumber = null;
   updateCurrentNumber(null);
   clearCaseNodes();
+  trainingStart.disabled = true;
+  lockSheet();
 });
 
 trainingSheet.addEventListener("input", e => {
@@ -303,7 +328,7 @@ trainingControls.addEventListener("click", e => {
   if (btn && btn.dataset.min && btn.dataset.max) {
     trainingInput.value = "";
     lastInput = null;
-    updateCurrentNumber(random(+btn.dataset.min, +btn.dataset.max));
+    startExercise(random(+btn.dataset.min, +btn.dataset.max));
   }
 });
 
@@ -333,16 +358,24 @@ trainingInput.addEventListener("input", e => {
     return;
   }
 
-  lastInput = value;
+  lastInput = value || null;
+  // Новое число в инпуте — матрица заново под блюр, «Начать» активна;
+  // прежнее число не пересобираем, чтобы не терять уже вписанные окончания.
+  if (lastInput && lastInput !== loadedNumber) {
+    trainingStart.disabled = false;
+    if (loadedNumber !== null) lockSheet();
+  } else {
+    trainingStart.disabled = true;
+    if (loadedNumber !== null) {
+      trainingSheet.classList.remove("is-locked");
+      trainingCheck.disabled = false;
+    }
+  }
 });
 
-trainingInput.addEventListener("focusout", () => {
-  if (lastInput && +trainingNumber.textContent !== lastInput)
-    updateCurrentNumber(lastInput);
-});
 trainingInput.addEventListener("keyup", e => {
   if (e.key === "Enter" && lastInput) {
-    updateCurrentNumber(lastInput);
+    startExercise(lastInput);
     trainingInput.blur();
   }
 });
@@ -354,5 +387,5 @@ const prefill = params.get("chislo");
 if (prefill && /^\d{1,6}$/.test(prefill) && +prefill > 0 && +prefill <= 999999) {
   lastInput = +prefill;
   trainingInput.value = prefill;
-  updateCurrentNumber(+prefill);
+  startExercise(+prefill);
 }

@@ -23,7 +23,7 @@
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
     <link rel="stylesheet" href="{% static 'css/planning_style.css' %}">
     <link rel="stylesheet" href="{% static 'css/adaptive.css' %}">
-    <link rel="stylesheet" href="{% static 'css/rainbow_trening.css' %}?v=9">
+    <link rel="stylesheet" href="{% static 'css/rainbow_trening.css' %}?v=10">
 
     <script type="application/ld+json">
     {
@@ -81,7 +81,8 @@
                     <button id="training-reload" title="Очистить">↺</button>
                     <input id="training-input" inputmode="numeric" autocomplete="off"
                         placeholder="Введите число от 1 до 999 999">
-                    <button id="training-check" class="check-task-submit">Проверить</button>
+                    <button id="training-start" class="check-task-submit" disabled>Начать</button>
+                    <button id="training-check" class="check-task-submit" disabled>Проверить</button>
                 </div>
                 <div class="training-controls__row">
                     <button class="training-generate" data-min="1" data-max="20">1–20</button>
@@ -95,7 +96,7 @@
                 </div>
             </div>
 
-            <div class="training-sheet">
+            <div class="training-sheet is-locked">
                 <table>
                     <tr id="row-nominative">
                         <td class="case-desc">
@@ -155,7 +156,7 @@
             </div>
 
             <p class="rb-hint">
-                Нажмите на диапазон или введите своё число — он появится в таблице словами.
+                Введите своё число и нажмите «Начать» (или выберите диапазон) — число появится в таблице словами.
                 Впишите окончания в белых окошках (именительный и винительный показаны целиком — это образец)
                 и нажмите «Проверить». Ошибочные окончания исправятся автоматически.
             </p>
@@ -248,7 +249,7 @@
 
     {% include 'includes/footer.html' %}
 
-    <script type="module" src="{% static 'js/rainbow_trening.js' %}?v=1"></script>
+    <script type="module" src="{% static 'js/rainbow_trening.js' %}?v=2"></script>
 
     {% comment %} Цель для Метрики: зашёл НЕ залогиненный — значит, внешний
     посетитель (органика/реклама). Свои ученики (~17) авторизованы и не
