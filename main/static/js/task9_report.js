@@ -101,7 +101,7 @@ window.Task9Report = {
         }
         let html = '<table class="history-table">' +
             '<thead><tr><th>Дата</th><th>Результат</th><th>%</th></tr></thead><tbody>';
-        attempts.forEach(a => {
+        attempts.forEach((a, i) => {
             const pct = a.chosen ? Math.round(a.correct / a.chosen * 100) : 0;
             const cls = pct >= 80 ? 'history-pct--high' : (pct >= 50 ? 'history-pct--mid' : 'history-pct--low');
             html += '<tr class="history-row">' +
@@ -109,7 +109,9 @@ window.Task9Report = {
                 '<td>верно ' + a.correct + ' из ' + a.chosen + '</td>' +
                 '<td class="history-pct ' + cls + '">' + pct + '%</td>' +
                 '</tr>';
-            if (a.words && a.words.length) {
+            // Слова свежей попытки не показываем: они уже в «Работе над
+            // ошибками» сверху — дубль загромождал страницу (владелец 20.12)
+            if (i > 0 && a.words && a.words.length) {
                 html += '<tr class="history-words"><td colspan="3">' +
                     '<div class="history-words__list">' +
                     a.words.map(w => this.attemptWordHtml(w)).join(', ') +

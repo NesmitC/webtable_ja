@@ -7227,7 +7227,7 @@ def generate_task8_for_diagnostic():
 
 
 # ======= Задание 9 =================================================
-def generate_task9_lines(config=None, prefer_words=None):
+def generate_task9_lines(config=None, prefer_words=None, hard_words=None):
     """
     Генерирует 5 строк для задания 9 с группировкой букв.
     config — свой список групп (рубеж 4–9.1: только орфограмма 1);
@@ -7273,18 +7273,27 @@ def generate_task9_lines(config=None, prefer_words=None):
     uniform_indices = set(sample(line_indices, uniform_count))
 
     prefer_set = set(prefer_words or ())
-    used_prefer = set()   # слово с ошибкой не повторяется в следующих строках
+    hard_set = set(hard_words or ())
+    used_words = set()    # слово встречается в рубеже один раз (все строки)
 
     def _live(pool):
-        """Пул без уже использованных слов с ошибками ученика."""
-        return ([p for p in pool
-                 if not (p[0].masked_word in prefer_set
-                         and p[0].masked_word in used_prefer)]
-                or pool)
+        """Пул без уже использованных в рубеже слов; если пул исчерпан,
+        добираем использованными (малый пул), иначе строка пропала бы."""
+        fresh = [p for p in pool if p[0].masked_word not in used_words]
+        return fresh or list(pool)
+
+    def _rank(pool):
+        """Сначала личные ошибки ученика, затем слова, на которых сыпется
+        большинство; устойчивая сортировка сохраняет случайность внутри."""
+        pool = list(pool)
+        shuffle(pool)
+        pool.sort(key=lambda p: (0 if p[0].masked_word in prefer_set
+                                 else 1 if p[0].masked_word in hard_set else 2))
+        return pool
 
     def _prefer_head(pool, n=3):
-        """Первые n примеров: сначала неиспользованные слова с ошибками."""
-        return _live(pool)[:n]
+        """Первые n примеров: личные ошибки → общие «красные» → случайные."""
+        return _rank(_live(pool))[:n]
 
     lines = []
     flat_index = 1
@@ -7343,14 +7352,12 @@ def generate_task9_lines(config=None, prefer_words=None):
             selected_examples = []
             
             for letter, ex_list in examples_by_letter.items():
-                live = ([ex for ex in ex_list
-                         if not (ex.masked_word in prefer_set
-                                 and ex.masked_word in used_prefer)]
-                        if prefer_set else ex_list)
+                live = [ex for ex in ex_list
+                        if ex.masked_word not in used_words]
                 if len(live) >= 3:
                     selected_letter = letter
-                    selected_examples = (live[:3] if prefer_set
-                                         else sample(ex_list, 3))
+                    ranked = _rank([(ex, letter) for ex in live])
+                    selected_examples = [ex for ex, _ in ranked[:3]]
                     break
             
             if selected_letter:
@@ -7377,15 +7384,16 @@ def generate_task9_lines(config=None, prefer_words=None):
                 attempts += 1
             
             if attempts >= 10:
-                selected = sample(valid_examples, 3)
+                # не терять защиту от дублей: добираем из неиспользованных
+                fresh = [p for p in valid_examples
+                         if p[0].masked_word not in used_words]
+                selected = sample(fresh if len(fresh) >= 3 else valid_examples, 3)
             
             examples, letters = zip(*selected)
             is_uniform = False
 
-        if prefer_set:
-            for ex in examples:
-                if ex.masked_word in prefer_set:
-                    used_prefer.add(ex.masked_word)
+        for ex in examples:
+            used_words.add(ex.masked_word)
 
         # Формируем строку с масками *9-1*, *9-2* и т.д.
         parts = []
@@ -11355,22 +11363,26 @@ def _checkpoint_prefer_ids(user):
 
 
 def _cp10_prefer_masks(user, pool_ids):
-    """Персонализация рубежа 9-10: маски слов, в которых ученик ошибался
-    (накопительная статистика), плюс слова, которые он сам внёс в планинг.
-    Пусто — возвращаем маски, на которых ошибаются чаще всех ученики."""
+    """Личные «красные» слова ученика: накопительная статистика ошибок
+    плюс слова, которые он сам внёс в планинг."""
     personal = set(Task9WordStat.objects.filter(user=user)
                    .filter(Q(errors__gt=0) | Q(in_correction=True))
                    .values_list('word', flat=True))
     personal |= set(OrthogramExample.objects.filter(
         is_user_added=True, added_by=user, orthogram_id__in=pool_ids,
         is_active=True).values_list('masked_word', flat=True))
-    if personal:
-        return personal
+    return personal
+
+
+def _cp_hard_masks(pool_ids, limit=40):
+    """Слова, на которых ошибаются чаще всех ученики (общая статистика):
+    подмешиваются в рубеж после личных ошибок — работа над типичными
+    ловушками даже у ученика без собственной истории."""
     from django.db.models import Sum
     hard = (Task9WordStat.objects.filter(orthogram_id__in=pool_ids)
             .values('word').annotate(total=Sum('errors'))
             .filter(total__gt=0).order_by('-total')
-            .values_list('word', flat=True)[:40])
+            .values_list('word', flat=True)[:limit])
     return set(hard)
 
 
@@ -11409,13 +11421,15 @@ def _cp_mixed_lines(user, kinds=('9', '10'), blocks=3):
 
     def valid_pool(orth_ids):
         pool = []
+        seen_masks = set()   # дубль-записи БД (одна маска) — один раз в пуле
         for ex in OrthogramExample.objects.filter(
-                orthogram_id__in=orth_ids, is_active=True).order_by('?')[:200]:
+                orthogram_id__in=orth_ids, is_active=True).order_by('?'):
             letter = extract_correct_letter(ex.text, ex.masked_word).strip()
             # '\ ' (маркер раздельности с пробелом) — тоже раздельно
             if letter == '\\':
                 letter = '|'
-            if letter and len(letter) == 1:
+            if letter and len(letter) == 1 and ex.masked_word not in seen_masks:
+                seen_masks.add(ex.masked_word)
                 pool.append((ex, letter.lower()))
         return pool
 
@@ -11428,12 +11442,13 @@ def _cp_mixed_lines(user, kinds=('9', '10'), blocks=3):
                        if l in ('|', '/', '-')]
     prefers = {k: _cp10_prefer_masks(user, cfg[0])
                for k, cfg in KIND_CFG.items()}
+    hards = {k: _cp_hard_masks(cfg[0]) for k, cfg in KIND_CFG.items()}
 
     lines = []
     used = set()          # слово встречается в рубеже один раз
     flat = 1
 
-    def take(pool, n, prefer):
+    def take(pool, n, prefer, hard=frozenset()):
         live = [q for q in pool if q[0].masked_word not in used]
         if len(live) < n:
             # Малый пул: добираем уже использованными словами, иначе строка
@@ -11441,15 +11456,21 @@ def _cp_mixed_lines(user, kinds=('9', '10'), blocks=3):
             extra = [q for q in pool if q[0].masked_word in used]
             shuffle(extra)
             live = live + extra
+        # приоритет: личные ошибки → общие «красные» → случайные
         pref = [q for q in live if q[0].masked_word in prefer]
-        rest = [q for q in live if q[0].masked_word not in prefer]
+        hardq = [q for q in live if q[0].masked_word in hard
+                 and q[0].masked_word not in prefer]
+        rest = [q for q in live if q[0].masked_word not in prefer
+                and q[0].masked_word not in hard]
         shuffle(pref)
+        shuffle(hardq)
         shuffle(rest)
-        return (pref + rest)[:n]
+        return (pref + hardq + rest)[:n]
 
     for kind in kinds:
         orth_ids, letters = KIND_CFG[kind]
         pool, prefer = pools[kind], prefers[kind]
+        hard = hards[kind]
         for block in range(1, blocks + 1):
             unit = f'{kind}b{block}'
             group = f'b{kind}-{block}'
@@ -11459,10 +11480,12 @@ def _cp_mixed_lines(user, kinds=('9', '10'), blocks=3):
                 anchor = orth_ids[(block * 5 + row) % len(orth_ids)]
                 anchor_pool = [q for q in pool
                                if str(q[0].orthogram_id) == anchor]
-                first = take(anchor_pool, 1, prefer) or take(pool, 1, prefer)
+                first = (take(anchor_pool, 1, prefer, hard)
+                         or take(pool, 1, prefer, hard))
                 taken = {q[0].masked_word for q in first}
                 others = take([q for q in pool
-                               if q[0].masked_word not in taken], 2, prefer)
+                               if q[0].masked_word not in taken], 2,
+                              prefer, hard)
                 selected = first + others
                 if len(selected) < 3:
                     continue
@@ -11882,8 +11905,12 @@ def _checkpoint_build(request, code: str):
             task9_data['letter_groups'].update(p21['letter_groups'])
             task9_data['subgroup_letters'].update(p21['subgroup_letters'])
         else:
+            # cp91–94: личные ошибки + общие «красные» слова пула рубежа
+            cfg = _task9_config(code)
+            pool_ids = sorted({oid for g in cfg for oid in g['orth_ids']})
             task9_data = generate_task9_lines(
-                config=_task9_config(code), prefer_words=prefer_words9)
+                config=cfg, prefer_words=prefer_words9,
+                hard_words=_cp_hard_masks(pool_ids))
         if task9_data.get('lines'):
             context['task9_lines'] = task9_data['lines']
             flat_letters = [
