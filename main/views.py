@@ -11654,6 +11654,7 @@ def _cp_punktum_sentences(punktum_id: str = '1600', blocks: int = 3,
     kind = punktum_id[:2]
     mask = f'*{punktum_id}*'
     valid = []
+    seen_masks = set()   # дубль-записи БД (одно предложение) — один раз
     for ex in PunktumExample.objects.filter(
             punktum__id=punktum_id, is_active=True).order_by('?'):
         masks = (ex.masked_word or '').count(mask)
@@ -11661,7 +11662,9 @@ def _cp_punktum_sentences(punktum_id: str = '1600', blocks: int = 3,
             continue
         parts = [p.strip() for p in (ex.explanation or '').split(',')
                  if p.strip()]
-        if len(parts) == masks and all(p in ('!', '?') for p in parts):
+        if (len(parts) == masks and all(p in ('!', '?') for p in parts)
+                and ex.masked_word not in seen_masks):
+            seen_masks.add(ex.masked_word)
             valid.append((ex, parts))
     lines, letter_groups, subgroup = [], {}, {}
     flat = start_flat
