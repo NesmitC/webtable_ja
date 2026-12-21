@@ -59,8 +59,18 @@ ORTHS = {
     '691': 'Частица -ТО', '692': 'Частица -ТАКИ', '70': 'Повторные междометия',
     '1500': 'Задание 15: Н и НН',
 }
+# letters — как в проде: выпадашка рубежа берёт алфавит своей орфограммы,
+# поэтому фикстуры без letters обнулили бы пулы
+ORTHO_LETTERS = {
+    '10': 'с,з,д,т,а,о', '11': 'з,с', '28': 'и,ы', '29': 'е,и',
+    '6': 'ъ,ь,/', '481': 'е,и', '482': 'е,и,о', '483': 'е,и',
+    '484': 'а,е,и,я', '485': 'е,и', '21': '/,|', '36': '/,|',
+    '54': '/,|', '1': 'а,о,е,и,я', '25': 'а,е,и,у,ю,я',
+    '1500': 'н,нн',
+}
 for oid, name in ORTHS.items():
-    Orthogram.objects.create(id=oid, name=name, rule='-')
+    Orthogram.objects.create(id=oid, name=name, rule='-',
+                             letters=ORTHO_LETTERS.get(oid, '/,|,-'))
 
 # (orth_id, text, masked_word) — маска заменяет РОВНО один символ
 WORDS = [
@@ -119,7 +129,10 @@ print('=== Задание 10 рубежа: алфавит покрывает б�
 random.seed(7)
 res = views._cp_mixed_lines(pupil, ('10',), blocks=3)
 lines = res['lines']
-check(len(lines) == 15, f'15 строк (3 блока x 5), получено {len(lines)}')
+# без повторов: строк не больше, чем позволяет пул (владелец 20.12)
+check(0 < len(lines) <= 15, f'строк <= 15 (3 блока x 5), получено {len(lines)}')
+_masks = [ex.masked_word for ln in lines for ex in ln['examples']]
+check(len(_masks) == len(set(_masks)), 'слова не повторяются')
 bad = [(ln['display_line'], l) for ln in lines
        for l in ln['expected_letters'] if l not in ln['available_letters']]
 check(not bad, f'все эталоны есть в алфавите строки (нарушений: {len(bad)})')
@@ -188,7 +201,9 @@ print('=== Задание 14 рубежа cp15: маркеры слитно/ра
 random.seed(7)
 res14 = views._cp_mixed_lines(pupil, ('14',), blocks=2)
 lines14 = res14['lines']
-check(len(lines14) == 10, f'10 строк (2 блока x 5), получено {len(lines14)}')
+check(0 < len(lines14) <= 10, f'строк <= 10 (2 блока x 5), получено {len(lines14)}')
+_m14 = [ex.masked_word for ln in lines14 for ex in ln['examples']]
+check(len(_m14) == len(set(_m14)), 'cp14: слова не повторяются')
 bad14 = [(ln['display_line'], l) for ln in lines14
          for l in ln['expected_letters'] if l not in ln['available_letters']]
 check(not bad14, f'все эталоны в алфавите (нарушений: {len(bad14)})')
@@ -198,9 +213,9 @@ check(letters14 == {'|', '/', '-'}, 'все три маркера встреча
 check(res14['subgroup_letters']['b14-1'] == ['|', '/', '-'],
       'алфавит блока 14 = | / -')
 titles14 = [ln['unit_title'] for ln in lines14]
-check(titles14[:5] == ['Задание 14 (1)'] * 5
-      and titles14[5:] == ['Задание 14 (2)'] * 5,
-      'заголовки блоков: Задание 14 (1) / (2)')
+check(all(t in ('Задание 14 (1)', 'Задание 14 (2)') for t in titles14)
+      and titles14 == sorted(titles14),
+      'заголовки блоков: Задание 14 (1) / (2), по порядку')
 # маска + эталон восстанавливают исходный текст владельца
 # ('\' в текстах нормализуется в '|' — оба маркера раздельности)
 texts14 = {t.replace('\\', '|') for oid, t, _ in WORDS if oid in
@@ -225,16 +240,19 @@ random.seed(7)
 res15 = views._cp_mixed_lines(pupil, ('9', '10', '11', '12', '13', '14'),
                              blocks=2)
 lines15 = res15['lines']
-check(len(lines15) == 60, f'60 строк (12 блоков x 5), получено {len(lines15)}')
-check(all(len(ln['expected_letters']) == 3 for ln in lines15),
-      'в каждой строке ровно 3 слова')
+check(0 < len(lines15) <= 60, f'строк <= 60 (12 блоков x 5), получено {len(lines15)}')
+check(all(2 <= len(ln['expected_letters']) <= 3 for ln in lines15),
+      'в каждой строке 2-3 слова (без повторов)')
+_m15 = [ex.masked_word for ln in lines15 for ex in ln['examples']]
+check(len(_m15) == len(set(_m15)), 'cp15: слова не повторяются')
 units15 = list(dict.fromkeys(ln['unit'] for ln in lines15))
-check(units15 == views.CHECKPOINT_META['cp15']['tasks'],
-      f'блоки совпадают с meta cp15: {units15}')
+check(set(units15) <= set(views.CHECKPOINT_META['cp15']['tasks']) and units15,
+      f'блоки cp15 из meta: {units15}')
 bad15 = [(ln['display_line'], l) for ln in lines15
          for l in ln['expected_letters'] if l not in ln['available_letters']]
 check(not bad15, f'все эталоны в алфавитах своих блоков (нарушений: {len(bad15)})')
-check(len(res15['letter_groups']) == 180, '180 масок = 180 эталонов')
+check(len(res15['letter_groups']) == sum(len(ln['expected_letters']) for ln in lines15),
+      'масок = эталонов')
 check(views.CHECKPOINT_MAX_ERRORS['cp15'] == 2, 'допуск cp15 = 2 ошибки')
 rows15 = dict(views._task_rows('cp15'))
 check(rows15.get('14b1') == 'Задание 14 (1)'
@@ -264,13 +282,16 @@ OrthogramExample.objects.create(orthogram_id='1500', text='раненый бое
 random.seed(7)
 res16w = views._cp_mixed_lines(pupil, ('9', '10', '11', '12', '13', '14'),
                               blocks=1)
-check(len(res16w['lines']) == 30,
-      f"словесная часть: 30 строк (6 блоков x 5), получено {len(res16w['lines'])}")
+check(0 < len(res16w['lines']) <= 30,
+      f"словесная часть: строк <= 30 (6 блоков x 5), получено {len(res16w['lines'])}")
+_m16 = [ex.masked_word for ln in res16w['lines'] for ex in ln['examples']]
+check(len(_m16) == len(set(_m16)), 'cp16: слова не повторяются')
 titles16 = [ln['unit_title'] for ln in res16w['lines']]
 check(titles16 == [f'Задание {k}' for k in ('9', '10', '11', '12', '13', '14')
-                   for _ in range(5)],
+                   for ln in res16w['lines'] if ln['unit'] == f'{k}b1'],
       'одиночные блоки без (1): Задание 9 ... Задание 14')
-nn = views._cp_nn_sentences(blocks=3, start_flat=91)
+_next16 = sum(len(ln['expected_letters']) for ln in res16w['lines']) + 1
+nn = views._cp_nn_sentences(blocks=3, start_flat=_next16)
 check(len(nn['lines']) == 3, f"3 предложения Н/НН, получено {len(nn['lines'])}")
 check([ln['unit'] for ln in nn['lines']] == ['15b1', '15b2', '15b3'],
       'блоки 15b1/15b2/15b3')
@@ -283,9 +304,9 @@ check(all(ln['available_letters'] == ['н', 'нн'] for ln in nn['lines']),
       'алфавит предложений = н/нн')
 check(not any('бое' in ln['display_line'] for ln in nn['lines']),
       'битый пример (2 маски, 1 буква) пропущен')
-check(nn['next_flat'] == 91 + sum(len(ln['expected_letters'])
-                                 for ln in nn['lines']),
-      'сквозная нумерация масок продолжается после 90')
+check(nn['next_flat'] == _next16 + sum(len(ln['expected_letters'])
+                                      for ln in nn['lines']),
+      'сквозная нумерация масок продолжается после словесной части')
 # маска + эталон восстанавливают исходное предложение
 nn_texts = {t for t, _, _ in NN_SENTENCES}
 recon_nn = []

@@ -61,13 +61,9 @@
                 </div>
                 {% endfor %}
             </div>
-            {% if attempt.checkpoint_code != 'cp9' %}
+            {% if retake_url %}
             <p class="diagnostic-full-test__lines">
-                {% if attempt.checkpoint_code == 'cp92' %}
-                <a class="btn au-form__submit" href="{% url 'checkpoint_test_92' %}">Пересдать рубеж</a>
-                {% else %}
-                <a class="btn au-form__submit" href="{% url 'checkpoint_test_91' %}">Пересдать рубеж</a>
-                {% endif %}
+                <a class="btn au-form__submit" href="{{ retake_url }}">Пересдать рубеж</a>
             </p>
             {% endif %}
             {% endif %}

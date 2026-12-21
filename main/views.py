@@ -3193,13 +3193,16 @@ def check_alphabetical_exercise(request):
                     stat.attempts += 1
                     stat.last_seen = now
                     stat.last_result = is_correct
-                    stat.last_chosen_letter = chosen
+                    if not is_correct:
+                        # красная буква в напоминании — последняя ОШИБОЧНАЯ,
+                        # верный ответ её не перетирает
+                        stat.last_chosen_letter = chosen
                     if is_correct:
                         if stat.in_correction:
                             resolved.append({'word': word,
                                            'correct_letter': correct_letters[i]})
-                        stat.in_correction = False
-                        stat.correction_since = None
+                        # слово остаётся в «Работе над ошибками» как напоминание:
+                        # верный ответ не снимает его с коррекции (владелец 20.12)
                     else:
                         stat.errors += 1
                         if not stat.in_correction:
@@ -5306,9 +5309,20 @@ ORTHOEPY_JSON_PATH = os.path.join(
     settings.BASE_DIR, 'main', 'assistants', 'knowledge_bases', 'russian', 'orthoepy.json')
 
 
+ORTHOEPY_VOWELS = set('аеёиоуыэюяАЕЁИОУЫЭЮЯ')
+
+
 def _load_orthoepy_words():
     with open(ORTHOEPY_JSON_PATH, encoding='utf-8') as f:
-        return json.load(f)
+        words = json.load(f)
+    # В словнике ударение выбирается из ВСЕХ гласных слова: в JSON у части
+    # слов vowel_indices усечён (напр. «прозорлива» — без второй О и А),
+    # из-за этого нужную гласную нельзя было выбрать (владелец 20.12.2026).
+    # Индексы пересчитываем из самого слова; correct_index не трогаем.
+    for w in words:
+        w['vowel_indices'] = [i for i, ch in enumerate(w['word'])
+                              if ch in ORTHOEPY_VOWELS]
+    return words
 
 
 def _orthoepy_correction_data(user):
@@ -7227,6 +7241,28 @@ def generate_task8_for_diagnostic():
 
 
 # ======= Задание 9 =================================================
+def _cp_trainer_letters(orth_id: int | str,
+                        cache: dict[int, list[str]]) -> list[str]:
+    """Алфавит выпадашки как в тренажёре планинга: planning.js для орфограмм
+    1/2 даёт расширенный набор, остальные числовые орфограммы берут буквы из
+    Orthogram.letters — тот же источник, что /api/orthogram/<id>/letters/.
+    orthogram_id в OrthogramExample — строка, приводим к int."""
+    try:
+        oid = int(orth_id)
+    except (TypeError, ValueError):
+        return []
+    if oid in cache:
+        return cache[oid]
+    if oid in (1, 2):
+        letters = ['а', 'о', 'е', 'и', 'я', 'у', 'ю']
+    else:
+        orth = Orthogram.objects.only('letters').filter(id=oid).first()
+        letters = ([c.strip().lower() for c in orth.letters.split(',')
+                    if c.strip()] if orth and orth.letters else [])
+    cache[oid] = letters
+    return letters
+
+
 def generate_task9_lines(config=None, prefer_words=None, hard_words=None):
     """
     Генерирует 5 строк для задания 9 с группировкой букв.
@@ -7277,10 +7313,9 @@ def generate_task9_lines(config=None, prefer_words=None, hard_words=None):
     used_words = set()    # слово встречается в рубеже один раз (все строки)
 
     def _live(pool):
-        """Пул без уже использованных в рубеже слов; если пул исчерпан,
-        добираем использованными (малый пул), иначе строка пропала бы."""
-        fresh = [p for p in pool if p[0].masked_word not in used_words]
-        return fresh or list(pool)
+        """Пул без уже использованных в рубеже слов. Пуст — строка
+        пропускается: повтор слова в рубеже бессмыслен (владелец 20.12)."""
+        return [p for p in pool if p[0].masked_word not in used_words]
 
     def _rank(pool):
         """Сначала личные ошибки ученика, затем слова, на которых сыпется
@@ -7320,15 +7355,25 @@ def generate_task9_lines(config=None, prefer_words=None, hard_words=None):
             is_active=True
         ).order_by('?')[:30]
 
-        # Собираем валидные примеры
+        # Собираем валидные примеры; дубль-записи БД (одна маска) — один раз
         valid_examples = []
+        seen_masks = set()
+        letters_cache = {}
         for ex in examples_qs:
             correct_letter = extract_correct_letter(ex.text, ex.masked_word)
-            if correct_letter and len(correct_letter) == 1:
+            if (correct_letter and len(correct_letter) == 1
+                    and ex.masked_word not in seen_masks):
+                orth_letters = _cp_trainer_letters(ex.orthogram_id,
+                                                   letters_cache)
+                # Буква вне алфавита тренажёра: в выпадашке её нет, слово
+                # неотвечаемо — битые записи БД пропускаем
+                if orth_letters and correct_letter.lower() not in orth_letters:
+                    continue
+                seen_masks.add(ex.masked_word)
                 valid_examples.append((ex, correct_letter.lower()))
 
-        if len(valid_examples) < 3:
-            continue
+        if len(_live(valid_examples)) < 3:
+            continue   # свободных слов меньше строки — пропускаем, не повторяем
 
         if prefer_set:
             # Порядок из БД случайный (order_by('?')): устойчивая сортировка
@@ -7365,9 +7410,10 @@ def generate_task9_lines(config=None, prefer_words=None, hard_words=None):
                 letters = [selected_letter] * 3
                 is_uniform = True
             else:
-                # Fallback: любые 3 примера (приоритет — слова с ошибками)
+                # Fallback: любые 3 свободных примера (приоритет — ошибки)
                 selected = (_prefer_head(valid_examples)
-                            if prefer_set else sample(valid_examples, 3))
+                            if (prefer_set or hard_set)
+                            else sample(_live(valid_examples), 3))
                 examples, letters = zip(*selected)
                 is_uniform = False
         else:
@@ -7376,7 +7422,7 @@ def generate_task9_lines(config=None, prefer_words=None, hard_words=None):
             selected = []
             while attempts < 10:
                 selected = (_prefer_head(valid_examples)
-                            if (prefer_set and attempts == 0)
+                            if ((prefer_set or hard_set) and attempts == 0)
                             else sample(_live(valid_examples), 3))
                 letters_in_line = [letter for _, letter in selected]
                 if len(set(letters_in_line)) >= 2:
@@ -7384,10 +7430,7 @@ def generate_task9_lines(config=None, prefer_words=None, hard_words=None):
                 attempts += 1
             
             if attempts >= 10:
-                # не терять защиту от дублей: добираем из неиспользованных
-                fresh = [p for p in valid_examples
-                         if p[0].masked_word not in used_words]
-                selected = sample(fresh if len(fresh) >= 3 else valid_examples, 3)
+                selected = sample(_live(valid_examples), 3)
             
             examples, letters = zip(*selected)
             is_uniform = False
@@ -7402,8 +7445,13 @@ def generate_task9_lines(config=None, prefer_words=None, hard_words=None):
             masked = re.sub(r'\*[^*]+\*', f'*9-{flat_index}*', ex.masked_word, count=1)
             parts.append(masked)
             
-            # Заполняем letter_groups_map для frontend
-            letter_groups_map[f'9-{flat_index}'] = group['name']
+            # Выпадашка каждой маски — алфавит ЕЁ орфограммы, как в
+            # тренажёре планинга: строка может смешивать орфограммы
+            key = f'w{ex.orthogram_id}'
+            letter_groups_map[f'9-{flat_index}'] = key
+            subgroup_letters_map[key] = (
+                _cp_trainer_letters(ex.orthogram_id, letters_cache)
+                or list(group['letters']))
             flat_index += 1
 
         display_line = ', '.join(parts)
@@ -11004,6 +11052,20 @@ CHECKPOINT_META = {
                        '21b1']},
 }
 
+# Адреса самих рубежей для кнопки «Пересдать рубеж» на странице итогов:
+# пересдача ведёт в ТОТ ЖЕ рубеж (тема та же, набор слов собирается заново).
+# cp9 здесь нет: его маршрут — редирект на уроки (решение владельца 02.11).
+CHECKPOINT_TEST_URL = {
+    'cp91': 'checkpoint_test_91', 'cp92': 'checkpoint_test_92',
+    'cp93': 'checkpoint_test_93', 'cp94': 'checkpoint_test_94',
+    'cp10': 'checkpoint_test_10', 'cp12': 'checkpoint_test_12',
+    'cp13': 'checkpoint_test_13', 'cp14': 'checkpoint_test_14',
+    'cp15': 'checkpoint_test_15', 'cp16': 'checkpoint_test_16',
+    'cp17': 'checkpoint_test_17', 'cp18': 'checkpoint_test_18',
+    'cp19': 'checkpoint_test_19', 'cp20': 'checkpoint_test_20',
+    'cp21': 'checkpoint_test_21',
+}
+
 # Подписи строк разбора и ссылки рекомендаций для рубежей с 9.1/9.2
 CHECKPOINT_TASK_ROWS = {
     'cp9': {'9': '9'},
@@ -11419,6 +11481,8 @@ def _cp_mixed_lines(user, kinds=('9', '10'), blocks=3):
                ['|', '/', '-']),
     }
 
+    letters_cache = {}
+
     def valid_pool(orth_ids):
         pool = []
         seen_masks = set()   # дубль-записи БД (одна маска) — один раз в пуле
@@ -11429,6 +11493,11 @@ def _cp_mixed_lines(user, kinds=('9', '10'), blocks=3):
             if letter == '\\':
                 letter = '|'
             if letter and len(letter) == 1 and ex.masked_word not in seen_masks:
+                orth_letters = _cp_trainer_letters(ex.orthogram_id,
+                                                   letters_cache)
+                # буква вне алфавита тренажёра — слово неотвечаемо
+                if orth_letters and letter.lower() not in orth_letters:
+                    continue
                 seen_masks.add(ex.masked_word)
                 pool.append((ex, letter.lower()))
         return pool
@@ -11449,13 +11518,10 @@ def _cp_mixed_lines(user, kinds=('9', '10'), blocks=3):
     flat = 1
 
     def take(pool, n, prefer, hard=frozenset()):
+        # Дублей нет никогда: если свободных слов меньше n, берём сколько
+        # есть (строка станет короче или пропустится) — повтор слова в
+        # рубеже бессмысленен (решение владельца 20.12.2026)
         live = [q for q in pool if q[0].masked_word not in used]
-        if len(live) < n:
-            # Малый пул: добираем уже использованными словами, иначе строка
-            # молча пропадает (на больших пулах live всегда >= n — без изменений)
-            extra = [q for q in pool if q[0].masked_word in used]
-            shuffle(extra)
-            live = live + extra
         # приоритет: личные ошибки → общие «красные» → случайные
         pref = [q for q in live if q[0].masked_word in prefer]
         hardq = [q for q in live if q[0].masked_word in hard
@@ -11487,7 +11553,8 @@ def _cp_mixed_lines(user, kinds=('9', '10'), blocks=3):
                                if q[0].masked_word not in taken], 2,
                               prefer, hard)
                 selected = first + others
-                if len(selected) < 3:
+                if len(selected) < 2:
+                    # пул исчерпан: строку пропускаем, слово не повторяем
                     continue
                 for ex, _ in selected:
                     used.add(ex.masked_word)
@@ -11511,12 +11578,18 @@ def _cp_mixed_lines(user, kinds=('9', '10'), blocks=3):
                 })
 
     letter_groups = {}
+    subgroup = {}
     idx = 1
     for ln in lines:
-        for _ in ln['expected_letters']:
-            letter_groups[f'9-{idx}'] = ln['group_name']
+        kind = ln['unit'].split('b')[0]
+        for ex in ln['examples']:
+            # алфавит маски = алфавит её орфограммы (как в тренажёре)
+            key = f'w{ex.orthogram_id}'
+            letter_groups[f'9-{idx}'] = key
+            subgroup[key] = (_cp_trainer_letters(ex.orthogram_id,
+                                                 letters_cache)
+                             or KIND_CFG[kind][1])
             idx += 1
-    subgroup = {}
     for kind in kinds:
         for block in range(1, blocks + 1):
             subgroup[f'b{kind}-{block}'] = KIND_CFG[kind][1]
@@ -12394,6 +12467,7 @@ def checkpoint_result(request, attempt_id):
     attempt = get_object_or_404(CheckpointAttempt, id=attempt_id,
                                 user=request.user)
     meta = CHECKPOINT_META.get(attempt.checkpoint_code, CHECKPOINT_META['cp9'])
+    retake_name = CHECKPOINT_TEST_URL.get(attempt.checkpoint_code)
     recommend = []
     overrides = CHECKPOINT_TASK_LINKS.get(attempt.checkpoint_code, {})
     for t in meta['tasks']:
@@ -12412,6 +12486,7 @@ def checkpoint_result(request, attempt_id):
         'recommend': recommend,
         'cp_unlock_lesson': meta['unlock_lesson'],
         'cp_task_rows': _task_rows(attempt.checkpoint_code),
+        'retake_url': reverse(retake_name) if retake_name else '',
     })
 
 
@@ -12896,8 +12971,9 @@ def _task9_session_update(request, words, selected, correct_letters, results,
             entry['correct_letter'] = (
                 correct_letters[i] if i < len(correct_letters) else None)
         else:
-            entry = corr.pop(word, None)
+            entry = corr.get(word)
             if entry is not None:
+                # слово остаётся в блоке как напоминание (владелец 20.12)
                 resolved.append(
                     {'word': word, 'correct_letter': entry.get('correct_letter')})
     attempts.insert(0, {
@@ -13137,12 +13213,12 @@ def check_predlogi(request):
             stat.attempts += 1
             stat.last_seen = now
             stat.last_result = ok
-            stat.last_chosen_letter = raw
+            if not ok:
+                stat.last_chosen_letter = raw
             if ok:
                 if stat.in_correction:
                     resolved.append({'word': word, 'correct_letter': key})
-                stat.in_correction = False
-                stat.correction_since = None
+                # слово остаётся в блоке как напоминание (владелец 20.12)
             else:
                 stat.errors += 1
                 if not stat.in_correction:
