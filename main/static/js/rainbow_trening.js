@@ -217,6 +217,9 @@ const insertCaseNodes = (currentCases) => {
              type="text"
              maxlength="3"
              autocomplete="off"
+             autocorrect="off"
+             autocapitalize="off"
+             spellcheck="false"
              data-suf=${suf}
            />`;
       }
@@ -250,19 +253,17 @@ const updateCurrentNumber = num => {
   insertCaseNodes(currentCases);
 };
 
-// === Игровая логика раскрытия: ввёл число → активна «Начать» → матрица
-// проявилась → активна «Проверить». До старта таблица под блюром. ===
+// === Логика кнопок: «Начать» активна только с новым числом, «Проверить» —
+// только после старта. Матрица всегда чёткая, неактивны лишь кнопки. ===
 let loadedNumber = null;
 
 const lockSheet = () => {
-  trainingSheet.classList.add("is-locked");
   trainingCheck.disabled = true;
 };
 
 const startExercise = num => {
   updateCurrentNumber(num);
   loadedNumber = num;
-  trainingSheet.classList.remove("is-locked");
   trainingCheck.disabled = false;
   trainingStart.disabled = true;
 };
@@ -277,6 +278,9 @@ trainingCheck.addEventListener("click", () => {
     let needAlert = false;
 
     for (let i = 0; i < inputs.length; i++) {
+      // Невидимые пробелы (в т.ч. неразрывные с мобильных клавиатур) не
+      // должны давать «ошибку»: вычищаем до сравнения с эталоном.
+      inputs[i].value = inputs[i].value.replace(/\s+/g, "");
       inputs[i].classList.remove("empty-input");
 
       if (inputs[i].value === "") {
@@ -312,15 +316,44 @@ trainingReload.addEventListener("click", () => {
   lockSheet();
 });
 
+const sanitizeSuf = target => {
+  const value = target.value;
+  if (!isCorrectWord(value)) {
+    target.value = value.replace(/[^а-яё]/gi, "");
+  }
+};
+
+// Запрет пробела с клавиатуры: десктоп и мобильные клавиатуры, отдающие keydown.
+trainingSheet.addEventListener("keydown", e => {
+  if (e.target.classList.contains("suf-check") &&
+      (e.key === " " || e.key === "Spacebar" || e.code === "Space")) {
+    e.preventDefault();
+  }
+});
+
+// Мобильные клавиатуры шлют пробел через beforeinput (вставка/автозамена) —
+// гасим чисто пробельную вставку до попадания в поле.
+trainingSheet.addEventListener("beforeinput", e => {
+  const target = e.target;
+  if (!target.classList.contains("suf-check")) return;
+  if (e.cancelable && e.inputType !== "insertCompositionText" &&
+      e.data && /^\s+$/.test(e.data)) {
+    e.preventDefault();
+  }
+});
+
 trainingSheet.addEventListener("input", e => {
   const target = e.target;
-  if (target.className.includes("suf-check")) {
+  if (target.classList.contains("suf-check")) {
     target.classList.remove("done", "mistake");
-    const value = target.value;
-    if (!isCorrectWord(value)) {
-      target.value = value.replace(/[^а-яё]/gi, "");
-    }
+    // Во время IME-композиции править value нельзя — клавиатура откатит
+    // правку и пробел вернётся; дочистим в compositionend.
+    if (!e.isComposing) sanitizeSuf(target);
   }
+});
+
+trainingSheet.addEventListener("compositionend", e => {
+  if (e.target.classList.contains("suf-check")) sanitizeSuf(e.target);
 });
 
 trainingControls.addEventListener("click", e => {
@@ -359,17 +392,14 @@ trainingInput.addEventListener("input", e => {
   }
 
   lastInput = value || null;
-  // Новое число в инпуте — матрица заново под блюр, «Начать» активна;
+  // Новое число в инпуте — «Проверить» блокируется, «Начать» активна;
   // прежнее число не пересобираем, чтобы не терять уже вписанные окончания.
   if (lastInput && lastInput !== loadedNumber) {
     trainingStart.disabled = false;
     if (loadedNumber !== null) lockSheet();
   } else {
     trainingStart.disabled = true;
-    if (loadedNumber !== null) {
-      trainingSheet.classList.remove("is-locked");
-      trainingCheck.disabled = false;
-    }
+    if (loadedNumber !== null) trainingCheck.disabled = false;
   }
 });
 

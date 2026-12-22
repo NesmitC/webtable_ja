@@ -114,16 +114,6 @@ h1.diag-badge-wrap {
     border: 2px solid #727278;
     border-radius: 8px;
     background: #fff;
-    transition: filter .3s ease, opacity .3s ease;
-}
-
-/* Игровая логика: до «Начать» матрица приглушена и некликабельна,
-   чтобы ученик не жал «Проверить» по пустой таблице */
-.rb-training .training-sheet.is-locked {
-    filter: blur(3px);
-    opacity: .55;
-    pointer-events: none;
-    user-select: none;
 }
 
 .rb-training .check-task-submit:disabled {
